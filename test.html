@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>商業導論完整題目練習系統</title>
+    <style>
+        :root {
+            --primary-bg: #f4f7f6;
+            --card-bg: #ffffff;
+            --text-main: #2c3e50;
+            --correct: #27ae60;
+            --wrong: #e74c3c;
+            --accent: #2980b9;
+        }
+        body {
+            margin: 0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%);
+            font-family: "Microsoft JhengHei", sans-serif;
+            overflow: hidden;
+        }
+        .canvas-container {
+            position: relative;
+            background: var(--card-bg);
+            border-radius: 15px;
+            box-shadow: 0 20px 40px rgba(0,0,0,0.4);
+            overflow: hidden;
+        }
+        canvas { display: block; }
+        .overlay {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0, 0, 0, 0.9);
+            display: flex; flex-direction: column;
+            justify-content: center; align-items: center;
+            color: white; z-index: 10; text-align: center;
+            padding: 40px; box-sizing: border-box;
+        }
+        .hidden { display: none !important; }
+        .btn {
+            padding: 15px 50px; background: #f39c12;
+            color: white; border: none; border-radius: 50px;
+            font-size: 1.4rem; font-weight: bold; cursor: pointer;
+            transition: 0.3s; margin-top: 30px;
+        }
+        .btn:hover { background: #e67e22; transform: scale(1.05); }
+        h1 { color: #f39c12; font-size: 2.5rem; margin-bottom: 20px; }
+    </style>
+</head>
+<body>
+
+    <div class="canvas-container">
+        <canvas id="quizCanvas" width="900" height="700"></canvas>
+
+        <div id="start-menu" class="overlay">
+            <h1>商業導論期中測驗</h1>
+            <p style="font-size: 1.2rem;">完整收錄 45 題原始題目與選項[cite: 1]</p>
+            <p style="margin-top: 10px;">答題後將立即顯示正確答案</p>
+            <button class="btn" onclick="startGame()">開始練習</button>
+        </div>
+
+        <div id="result-screen" class="overlay hidden">
+            <h1>測驗結束</h1>
+            <p id="final-score" style="font-size: 2rem;"></p>
+            <button class="btn" onclick="location.reload()">重新挑戰</button>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('quizCanvas');
+        const ctx = canvas.getContext('2d');
+        const startMenu = document.getElementById('start-menu');
+        const resultScreen = document.getElementById('result-screen');
+        const finalScoreText = document.getElementById('final-score');
+
+        let currentIdx = 0;
+        let score = 0;
+        let optionsRects = [];
+        let isProcessing = false;
+
+        // 完整題目數據[cite: 1]
+        const quizData = [
+            { q: "1.商業大學生必備的核心能力:除了用「分析能力」來洞察人心,還需要具備什麼能力來「感動人心」?", a: ["(A)寫程式的能力", "(B)簡報與說服能力(Presentation)", "(C)考試背書的能力", "(D)繪圖能力"], c: 1 },
+            { q: "2.校長提到的商業哲學「天龍八部」中,將所有消費者的「主觀想法」集合起來之後,會形成什麼?", a: ["(A)嚴重的衝突", "(B)客觀的事實", "(C)錯誤的決策", "(D)無效的數據"], c: 1 },
+            { q: "3.越到高年級越常使用,強調「在家先自學,到了課堂上直接進行討論」的教學方法稱為什麼?", a: ["(A)傳統授課", "(B)翻轉教室", "(C)體育課", "(D)模擬決策"], c: 1 },
+            { q: "4.根據課程簡介,這門專為新生設計的「商業導論」課程,其核心圍繞著哪兩大目標進行學習?", a: ["(A)財務管理市場分析", "(B) 企業實習 職涯規劃", "(C)現代商業學習方法", "(D)創業理論 法律規範"], c: 2 },
+            { q: "5.在北商大的四大學院中,主要負責「外部市場開拓」的是哪一個學院?", a: ["(A)財經學院", "(B)國際行銷學院", "(C)管理學院", "(D)創新設計學院"], c: 1 },
+            { q: "6.根據簡報內容,下列何者屬於公司的「資金用途」,而非「盈餘的用途」?", a: ["(A)支付股東分紅", "(B)支付税金", "(C)支付薪資", "(D)償還債務"], c: 2 },
+            { q: "7.根據簡報中的「綜合損益表」架構,當我們算出「營業毛利」後,還需要依序扣除哪兩個項目,才能得出最終的「營業净利」?", a: ["(A)營業收入、保留盈餘", "(B)營業費用、非營業費用", "(C)銷貨成本、現金股利", "(D)資本、日常營業支出"], c: 1 },
+            { q: "8. 根據綜合損益表,下列哪一項是計算「營業毛利率」的方式?", a: ["(A)營業利益/營業收入", "(B)營業費用/營業收入", "(C)銷貨成本/營業收入", "(D)營業毛利/營業收入"], c: 3 },
+            { q: "9.當公司希望將利潤轉入保留盈餘進行再投資時,通常會將這筆錢用做那些用途?", a: ["(A)支付利息", "(B)發放現金股利與股票股利", "(C)償還公司的外部債務", "(D)雇更多員工、更多設備、擴大店面"], c: 3 },
+            { q: "10.根據「權益變動表」的架構,公司的「總權益」是由下列哪兩個項目相加而成?", a: ["(A)股本+保留盈余", "(B)自有資金+外部融資", "(C)營業收入+營業毛利", "(D)股利+淨利"], c: 0 },
+            { q: "11.講述教學法(演講法)的主要特色與目的是什麼?", a: ["(A)透過學生主導討論來解決生活中的問題", "(B)讓學生透過反覆嘗試與錯誤來獨立學習", "(C)讓學生在最短的時間內,透過老師單向的系統化講授來獲得大量重要資訊", "(D)主要為了培養學生的審美能力與社會責任感"], c: 2 },
+            { q: "12. 108 課綱強調「三面九項」核心素養,下列何者「不屬於」這三大面向之一?", a: ["(A)自主行動", "(B)溝通互動", "(C)科技創新", "(D)社會參與"], c: 2 },
+            { q: "13. 關於「創新教學法」與「傳統教學法」的核心差別,下列敘述何者正確?", a: ["(A)創新教學法是指完全不需要老師講解,全由學生回家自學", "(B)傳統教學法是以學生為中心,創新教學法是以老師為中心", "(C)傳統教學法關注老師能傳授什麼,而創新教學法關注學生真正學到了什麼", "(D)創新教學法主要目的是為了應付考試,而不是應用於日常生活中"], c: 2 },
+            { q: "14.面對「欣賞教學法」時,學生在課堂開始前應該做好什麼準備?", a: ["(A)熟練並反覆練習老師等一下要親自示範的實驗步驟", "(B)將課本內容一字不漏地抄寫在筆記本的右側", "(C)先對老師將提供的作品或事件進行背景搜尋,了解其時代背景或創作目的", "(D)先去詢問其他老師這堂課的評分標準與遊戲規則"], c: 2 },
+            { q: "15.面對由多位老師共同授課的「協同教學法」,學生最優先、最重要的應對策略是什麼?", a: ["(A)挑選自己喜歡的老師的課程單元才去上課", "(B)在開課一開始,就先搞清楚教學目標與「遊戲規則」,避免事後爭議", "(C)盡量避免與助教接觸,以免影響各科老師的评分", "(D)堅持使用同一種學習策略,不需要理會不同老師的教學風格"], c: 1 },
+            { q: "16.在 1930 年代的「行銷初期」,主要的學派背景是為了解決消費者距離過遠的問題,請問其核心學派為何?", a: ["(A)消費者行為學派", "(B)實體配送通路學派", "(C)行銷策略學派", "(D)行銷決策模式學派"], c: 1 },
+            { q: "17.關於「行銷 1.0(被動行銷)」的描述,下列何者正確?", a: ["(A)了解消費者並以其為重,是內部導向", "(B)是一種內部驅動的方式", "(C)強調由供給塑造需求", "(D)核心在於與消費者建立長期合作關係"], c: 2 },
+            { q: "18.在「供給塑造需求」的時代,請問是什麼學派?", a: ["(A)行銷決策模式學派", "(B)實體配送通路學派", "(C)行銷策略學派", "(D)消費者行為學派"], c: 2 },
+            { q: "19.哪一個行銷階段開始利用電腦技術與資料庫分析顧客行為,並演變成「1 對 1」的關係導向行銷?", a: ["(A)行銷 1.0", "(B)行銷 2.0", "(C)行銷 3.0", "(D)行銷 5.0"], c: 2 },
+            { q: "20.在當今「行銷 5.0(智能數位行銷)」的趨勢下,最重要的目標是建立什麼?", a: ["(A)實體通路極大化", "(B)經驗數位化及決策科學化", "(C)單純的電視廣告投放", "(D)降低生產成本"], c: 1 },
+            { q: "21. AI 的基本運作流程(IPO 模型)依序為何?", a: ["(A) Input Output ◊ Process", "(B) Process Input Output", "(C) Input Process◊ Output", "(D) Output Process ◊ Input"], c: 2 },
+            { q: "22.關於資料數位化轉換,影像主要是解析為什麼?", a: ["(A)字詞出現次數的向量", "(B)網格座標與顏色的數據矩陣", "(C)單純的時間維度", "(D)聲音的頻率波形"], c: 1 },
+            { q: "23.下列哪一項技術被歸類在處理複雜資料的「深度學習(DL)」核心?", a: ["(A)決策樹(Decision tree)", "(B)支持向量機(SVM)", "(C)類神經網絡(Neural Networks)", "(D)迴歸分析(Regression analysis)"], c: 2 },
+            { q: "24.在監督式學習中,若要預測「明天的具體氣溫數」,應使用哪種方法?", a: ["(A)分類(Classification)", "(B)分群(Clustering)", "(C)迴歸(Regression)", "(D)異常偵測(Anomaly detection)"], c: 2 },
+            { q: "25.非監督式學習(Unsupervised learning)的主要核心概念是什麼?", a: ["(A)提供給機器的訓練資料有標準答案", "(B)資料沒有標準答案,由機器自行尋找隱藏規律", "(C)需要人工對每一筆資料進行標籤(Label)", "(D)專門用於預測連續性的數?資料"], c: 1 },
+            { q: "26.在第一次工業革命後,商業環境處於「需求大於供給」的階段,此時企業經營的最核心策略為何?", a: ["(A)建立品牌忠誠度", "(B)大量生產與極大化生產效率", "(C)進行深度市場調查", "(D)提供客製化售後服務"], c: 1 },
+            { q: "27.亨利·福特堅持只生產「黑色」T 型車的主要原因是什麼?", a: ["(A)當時消費者最喜歡黑色", "(B)為了建立高貴、專業的品牌形象", "(C)黑色生產流程最單純、最能壓縮成本與提升效率", "(D)黑色是當時唯一的汽車塗料技術"], c: 2 },
+            { q: "28.通用汽車(GM)之所以能挑戰福特的壟斷地位,關鍵在於採取了哪一種行銷史上劃時代的策略?", a: ["(A)飢餓行銷策略", "(B)市場區隔策略(Segmentation)", "(C)全球化運籌策略", "(D)價格破壞策略"], c: 1 },
+            { q: "29.在行銷知識體系中,「實體配銷與通路學派」最初關注的核心問題是什麼?", a: ["(A)如何提升品牌形象", "(B)如何有效將產品送達消費者手中", "(C)如何分析消費者心理", "(D)如何增加產品創新"], c: 1 },
+            { q: "30. A5.「運籌(Logistics)」概念最早大規模發展的背景為何?", a: ["(A)網路電商興起", "(B)工業革命後的市場競爭", "(C)戰爭中的軍事需求", "(D)消費者需求多樣化"], c: 2 },
+            { q: "31.以下哪一個最符合「供應鏈管理(Supply Chain Management)」的主要目標?", a: ["(A)提高廣告曝光率", "(B)了解消費者動機", "(C)讓產品設計更創新", "(D)以最低成本達到最佳配送效率"], c: 3 },
+            { q: "32.「消費者行為學派」的興起,主要代表行銷重心的哪一種轉變?", a: ["(A)從產品導向轉為通路導向", "(B)從物流管理轉為成本控制", "(C)從生產產品轉為了解消費者購買原因", "(D)從國內市場轉為國際市場"], c: 2 },
+            { q: "33.現代外送平台的興起,反映了消費者在做購買決策時,愈來愈看重哪項因素?", a: ["(A)產品的功能多樣性", "(B)社會地位的彰顯", "(C)時間成本與便利性", "(D)最低廉的商品價格"], c: 2 },
+            { q: "34.策略學派與消費者行為學派最大的差異在於下列何者?", a: ["(A)是否使用數據分析", "(B)出發點不同:競爭對手vs顧客", "(C)是否進行市場區隔", "(D)是否重視產品品質"], c: 1 },
+            { q: "35.在策略學派中,「創造差異」主要指的是什麼?", a: ["(A)針對不同消費者設計產品", "(B)增加產品種類", "(C)在相同市場中與競爭對手區隔", "(D)降低產品價格"], c: 2 },
+            { q: "36.創新創業的四個流程中,哪一個步驟有被提及是為了「發想新的商業點子」?", a: ["(A)評估", "(B)規劃", "(C)構思", "(D)行動"], c: 2 },
+            { q: "37.影片中提到,設計思考的第一個步驟是什麼?", a: ["(A)製造原型", "(B)以使用者為中心發揮同理心", "(C)定義問題", "(D)進行測試"], c: 1 },
+            { q: "38.快速創新公式中的「減法」指的是什麼?", a: ["(A)將兩個專案放在一起", "(B)徹徹底底的破壞再重組", "(C)同時倍數的增加", "(D)去掉其中的一部分"], c: 3 },
+            { q: "39. Airbnb 在創業初期為了籌措資金,曾販售過什麼商品?", a: ["(A)釘書機", "(B)延長線", "(C)麥片", "(D)橡皮擦"], c: 2 },
+            { q: "40.提到「全球化的發展」作為創業機會時,舉了哪個國家吸收臺灣淘汰甲種客運為例?", a: ["(A)孟加拉", "(B)美國", "(C)印度", "(D) 日本"], c: 0 },
+            { q: "41.在評估經營效率時,「存貨周轉天數約為 91 天」在實務經營管理上具有何種分析意義?", a: ["(A)這意味著倉庫中的物料平均每季會清空一次,利於維持商品新鮮度與流動性", "(B)這顯示公司目前的現金流量非常緊張,導致商品平均積壓倉庫長達兩百天", "(C)這反映出公司的銷貨成本遠高於總營收", "(D)這代表公司必須在一年內更换四次管理團隊"], c: 0 },
+            { q: "42.若要深入分析一家公司的「資本結構」以及它是如何透過負債或股權進行籌資,財務分析人員最應優先查閱哪一張報表?", a: ["(A)股東權益變動表", "(B)資產負債表", "(C)綜合損益表", "(D)現金流量表"], c: 1 },
+            { q: "43.北商大咖啡館的「流動比率」高達 7.5 倍。這項指標數值最合理的解讀為何?", a: ["(A)代表公司銷售狀況不佳導致存貨大量積壓", "(B)代表公司過度依賴外部融資來擴張規模", "(C)代表公司短期償債能力極強,且能透過高額資產避開以債養債的財務困境", "(D)代表公司資產過度集中在固定資產"], c: 2 },
+            { q: "44.若要評估一家企業在「財務市場」構面下的表現,分析師應該優先關注下列哪一項組合的數據分析?", a: ["(A)觀察資產負債表中的負債與權益比率,以及股利發放的形式", "(B)研究公司的營收結構、存貨周轉效率以及日常營業費用的控管", "(C)分析流動資產與流動負債的差額", "(D)計算毛利率與淨利率"], c: 0 },
+            { q: "45.根據北商大咖啡館的資本結構,「自有資金」與「總負債」各為 100 元,總資產為 200 元。若該店將「短期借款」50 元直接轉換為「長期借款」,這項決策對於「槓桿比率」會產生何種影響?", a: ["(A)槓桿比率會顯著上升", "(B)槓桿比率會因而下降", "(C)槓桿比率會先後升,需視利率差異而定", "(D)槓桿比率會保持不變,因為總負債金額與總資產金額皆未發生變動"], c: 3 }
+        ];
+
+        function startGame() {
+            startMenu.classList.add('hidden');
+            resultScreen.classList.add('hidden');
+            currentIdx = 0; score = 0; isProcessing = false;
+            draw();
+        }
+
+        function draw(selectedIdx = -1) {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            const data = quizData[currentIdx];
+
+            // 背景
+            ctx.fillStyle = "#ffffff"; ctx.fillRect(0, 0, canvas.width, canvas.height);
+            
+            // 進度條
+            ctx.fillStyle = "#eee"; ctx.fillRect(0, 0, canvas.width, 10);
+            ctx.fillStyle = "#2980b9"; ctx.fillRect(0, 0, ((currentIdx + 1) / quizData.length) * canvas.width, 10);
+
+            // 題目 (完整呈現)
+            ctx.fillStyle = "#2c3e50"; ctx.font = "bold 22px Microsoft JhengHei";
+            wrapText(data.q, 50, 60, 800, 35);
+
+            // 選項 (完整呈現)
+            optionsRects = [];
+            data.a.forEach((txt, i) => {
+                const x = 50, y = 200 + (i * 115), w = 800, h = 95;
+                
+                // 背景回饋
+                if (selectedIdx !== -1) {
+                    if (i === data.c) ctx.fillStyle = "#d4efdf"; // 正確
+                    else if (i === selectedIdx) ctx.fillStyle = "#f9ebea"; // 選錯
+                    else ctx.fillStyle = "#f8f9fa";
+                } else {
+                    ctx.fillStyle = "#f8f9fa";
+                }
+
+                ctx.strokeStyle = (selectedIdx !== -1 && i === data.c) ? "#27ae60" : (selectedIdx !== -1 && i === selectedIdx) ? "#e74c3c" : "#dfe6e9";
+                ctx.lineWidth = 2;
+                
+                ctx.fillRect(x, y, w, h);
+                ctx.strokeRect(x, y, w, h);
+                
+                ctx.fillStyle = (selectedIdx !== -1 && i === data.c) ? "#27ae60" : (selectedIdx !== -1 && i === selectedIdx) ? "#e74c3c" : "#2d3436";
+                ctx.font = "18px Microsoft JhengHei";
+                wrapText(txt, x + 20, y + 35, 760, 28);
+
+                optionsRects.push({ x, y, w, h, i });
+            });
+        }
+
+        function wrapText(text, x, y, maxWidth, lineHeight) {
+            const words = text.split('');
+            let line = '';
+            for(let n = 0; n < words.length; n++) {
+                let testLine = line + words[n];
+                if (ctx.measureText(testLine).width > maxWidth && n > 0) {
+                    ctx.fillText(line, x, y);
+                    line = words[n]; y += lineHeight;
+                } else line = testLine;
+            }
+            ctx.fillText(line, x, y);
+        }
+
+        canvas.addEventListener('click', (e) => {
+            if (isProcessing || currentIdx >= quizData.length) return;
+            const rect = canvas.getBoundingClientRect();
+            const mx = e.clientX - rect.left, my = e.clientY - rect.top;
+
+            optionsRects.forEach(opt => {
+                if (mx >= opt.x && mx <= opt.x + opt.w && my >= opt.y && my <= opt.y + opt.h) {
+                    isProcessing = true;
+                    if (opt.i === quizData[currentIdx].c) score++;
+                    
+                    draw(opt.i); // 顯示答案顏色
+
+                    setTimeout(() => {
+                        currentIdx++;
+                        if (currentIdx < quizData.length) {
+                            isProcessing = false;
+                            draw();
+                        } else showResult();
+                    }, 1500); // 1.5 秒後跳下一題
+                }
+            });
+        });
+
+        function showResult() {
+            resultScreen.classList.remove('hidden');
+            finalScoreText.innerText = `得分：${score} / ${quizData.length}`;
+        }
+    </script>
+</body>
+</html>
